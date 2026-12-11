@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GeneWeaver — CRISPR Alignment Engine</title>
+    <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <div class="logo-mark" aria-hidden="true">GW</div>
+            <div>
+                <h1>GENEWEAVER</h1>
+                <p class="subtitle">2-Bit Packed CRISPR Guide-RNA Alignment &amp; Off-Target Search Engine</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span id="gpuBadge" class="badge badge-muted">Probing backends...</span>
+            <a href="/docs" target="_blank" rel="noopener" class="btn btn-outline">Swagger API Docs</a>
+        </div>
+    </header>
+
+    <div class="disclaimer-banner" role="note">
+        <strong>Educational Use Only:</strong> GeneWeaver is a computational bioinformatics demonstration tool. Alignment hits and heuristic scores are <strong>not</strong> biologically or clinically validated and must
+        <strong>not</strong> be used for experimental design.
+    </div>
+
+    <main class="container">
+        <!-- Top row: Genome + Guide/Search -->
+        <section class="grid-two">
+            <!-- Genome Panel -->
+            <article class="card">
+                <div class="card-header">
+                    <h2>1. Reference Genome</h2>
+                    <button id="btnLoadDemo" class="btn btn-primary btn-sm" type="button">Load Demo Genome</button>
+                </div>
+
+                <div class="form-group">
+                    <label for="genomeSelect">Active Genome</label>
+                    <div class="row-gap">
+                        <select id="genomeSelect"></select>
+                        <button id="btnDeleteGenome" class="btn btn-danger btn-sm" type="button" title="Delete selected genome">Delete</button>
+                    </div>
+                </div>
+
+                <div id="genomeSummary" class="summary-box empty-state">
+                    No genome loaded yet. Click <strong>Load Demo Genome</strong>, upload a FASTA, or generate a synthetic genome.
+                </div>
+
+                <details class="accordion">
+                    <summary>Upload FASTA File</summary>
+                    <form id="fastaUploadForm" class="subform">
+                        <div class="form-row">
+                            <label for="fastaName">Genome Name (optional)</label>
+                            <input id="fastaName" type="text" placeholder="e.g. sample_chr1" maxlength="120" />
+                        </div>
+                        <div class="form-row">
+                            <label for="fastaFile">FASTA File (.fa / .fasta)</label>
+                            <input id="fastaFile" type="file" accept=".fa,.fasta,.fna,.txt" required />
+                        </div>
+                        <button class="btn btn-secondary btn-sm" type="submit">Upload &amp; Encode FASTA</button>
+                    </form>
+                </details>
+
+                <details class="accordion">
+                    <summary>Generate Synthetic Genome</summary>
+                    <form id="syntheticForm" class="subform">
+                        <div class="form-grid">
+                            <div>
+                                <label for="synName">Name</label>
+                                <input id="synName" type="text" value="synthetic_100kb" required maxlength="120" />
+                            </div>
+                            <div>
+                                <label for="synLength">Total Length (bp)</label>
+                                <input id="synLength" type="number" value="100000" min="100" max="50000000" required />
+                            </div>
+                            <div>
+                                <label for="synChroms">Chromosomes</label>
+                                <input id="synChroms" type="number" value="2" min="1" max="64" required />
+                            </div>
+                            <div>
+                                <label for="synSeed">Random Seed</label>
+                                <input id="synSeed" type="number" value="42" required />
+                            </div>
+                            <div>
+                                <label for="synNFrac">N Fraction (0-0.5)</label>
+                                <input id="synNFrac" type="number" value="0.01" min="0" max="0.5" step="0.01" />
+                            </div>
+                        </div>
+                        <button class="btn btn-secondary btn-sm" type="submit">Generate &amp; Encode</button>
+                    </form>
+                </details>
+            </article>
+
+            <!-- Guide & Search Panel -->
+            <article class="card">
+                <div class="card-header">
+                    <h2>2. Guides &amp; Search Parameters</h2>
+                </div>
+
+                <form id="guideRegisterForm" class="subform compact">
+                    <label for="guideTextInput">Register Guide(s) — 20 nt (A/C/G/T only; one per line or <code>name:SEQUENCE</code>)</label>
+                    <textarea id="guideTextInput" rows="2" placeholder="demo_guide:GCTGAATCGTACGTTAGCTA"></textarea>
+                    <div class="row-between">
+                        <span class="hint">Guides are validated to exact 20-nt ACGT before search.</span>
+                        <button class="btn btn-secondary btn-sm" type="submit">Add Guide(s)</button>
+                    </div>
+                </form>
+
+                <div class="form-group">
+                    <div class="row-between">
+                        <label>Select Guide(s) for Search</label>
+                        <button id="btnSelectAllGuides" class="btn-link" type="button">Select All</button>
+                    </div>
+                    <div id="guideChecklist" class="checklist-box">
+                        <span class="hint">No guides registered yet.</span>
+                    </div>
+                </div>
+
+                <div class="form-grid-3">
+                    <div>
+                        <label for="pamInput">PAM (IUPAC)</label>
+                        <input id="pamInput" type="text" value="NGG" maxlength="8" />
+                    </div>
+                    <div>
+                        <label for="mismatchSelect">Max Mismatches (k)</label>
+                        <select id="mismatchSelect">
+              <option value="0">0 (Exact)</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4" selected>4</option>
+            </select>
+                    </div>
+                    <div>
+                        <label for="backendSelect">Execution Backend</label>
+                        <select id="backendSelect"></select>
+                    </div>
+                </div>
+                <div id="backendNote" class="hint"></div>
+
+                <div class="action-bar">
+                    <button id="btnRunSearch" class="btn btn-primary" type="button">Run Alignment Search</button>
+                    <button id="btnCompareBackends" class="btn btn-outline" type="button">Verify Backend Equivalence</button>
+                </div>
+            </article>
+        </section>
+
+        <!-- Job + Performance Row -->
+        <section class="grid-two">
+            <!-- Job Panel -->
+            <article class="card">
+                <div class="card-header">
+                    <h2>3. Job Status &amp; History</h2>
+                    <button id="btnCancelJob" class="btn btn-danger btn-sm" type="button" disabled>Cancel Job</button>
+                </div>
+                <div class="form-group">
+                    <label for="jobSelect">Recent Jobs</label>
+                    <select id="jobSelect"></select>
+                </div>
+                <div id="jobStatusPanel" class="summary-box empty-state">
+                    Submit a search job to monitor execution state and timings.
+                </div>
+                <div id="progressBarWrap" class="progress-wrap hidden" aria-hidden="true">
+                    <div class="progress-bar"></div>
+                </div>
+                <div id="compareBanner" class="compare-box hidden"></div>
+            </article>
+
+            <!-- Performance Panel -->
+            <article class="card">
+                <div class="card-header">
+                    <h2>4. Performance Metrics</h2>
+                </div>
+                <div id="perfGrid" class="metrics-grid">
+                    <div class="metric"><span class="metric-label">Backend</span><strong id="perfBackend">—</strong></div>
+                    <div class="metric"><span class="metric-label">Genome Size</span><strong id="perfSize">—</strong></div>
+                    <div class="metric"><span class="metric-label">Guides</span><strong id="perfGuides">—</strong></div>
+                    <div class="metric"><span class="metric-label">Total Time</span><strong id="perfTotal">—</strong></div>
+                    <div class="metric"><span class="metric-label">Transfer Time</span><strong id="perfTransfer">—</strong></div>
+                    <div class="metric"><span class="metric-label">Kernel / Search</span><strong id="perfKernel">—</strong></div>
+                    <div class="metric"><span class="metric-label">Throughput</span><strong id="perfThroughput">—</strong></div>
+                    <div class="metric"><span class="metric-label">N-Sites Skipped</span><strong id="perfSkippedN">—</strong></div>
+                </div>
+            </article>
+        </section>
+
+        <!-- Visualizations Row -->
+        <section class="grid-two">
+            <article class="card">
+                <div class="card-header">
+                    <h2>5. Off-Target Histogram (By Mismatch Count)</h2>
+                    <span id="summaryScoreTag" class="hint"></span>
+                </div>
+                <div id="histogramContainer" class="chart-box">
+                    <p class="hint">Run a search job to view mismatch distribution.</p>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-header">
+                    <h2>6. Genome Position Hit Map</h2>
+                    <span class="hint">+ strand above / - strand below · colour &amp; height = mismatches</span>
+                </div>
+                <div id="positionPlotContainer" class="chart-box">
+                    <p class="hint">Run a search job to plot hit coordinates.</p>
+                </div>
+            </article>
+        </section>
+
+        <!-- Results Hit Table -->
+        <section class="card">
+            <div class="card-header">
+                <h2>7. Alignment Hits</h2>
+                <div class="filter-bar">
+                    <button id="btnExportCsv" class="btn btn-outline btn-sm" type="button" disabled>Export CSV</button>
+                    <select id="filterMismatch" aria-label="Filter by mismatch count">
+            <option value="">All mismatches</option>
+            <option value="0">0 mismatches</option>
+            <option value="1">1 mismatch</option>
+            <option value="2">2 mismatches</option>
+            <option value="3">3 mismatches</option>
+            <option value="4">4 mismatches</option>
+          </select>
+                    <select id="filterStrand" aria-label="Filter by strand">
+            <option value="">Both strands</option>
+            <option value="+">+ strand</option>
+            <option value="-">- strand</option>
+          </select>
+                    <select id="filterChrom" aria-label="Filter by chromosome">
+            <option value="">All chromosomes</option>
+          </select>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table id="hitsTable">
+                    <thead>
+                        <tr>
+                            <th>Guide</th>
+                            <th>Chromosome</th>
+                            <th>Position</th>
+                            <th>Strand</th>
+                            <th>MM</th>
+                            <th>MM Positions (Seed)</th>
+                            <th>Matched Protospacer (5'→3')</th>
+                            <th>PAM</th>
+                            <th>Score*</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hitsTableBody">
+                        <tr>
+                            <td colspan="9" class="empty-cell">No hits to display.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination-bar">
+                <span id="hitsPaginationInfo" class="hint">0 hits</span>
+                <div class="row-gap">
+                    <button id="btnPrevPage" class="btn btn-outline btn-sm" type="button" disabled>Previous</button>
+                    <button id="btnNextPage" class="btn btn-outline btn-sm" type="button" disabled>Next</button>
+                </div>
+            </div>
+            <p id="scoringDisclaimerNote" class="hint">
+                *Score uses a simplified educational position-weighted heuristic (not a published MIT/CFD model and not biologically validated).
+            </p>
+        </section>
+
+        <!-- Stored Benchmark Runs -->
+        <section class="card">
+            <div class="card-header">
+                <h2>8. Recorded Benchmark Runs</h2>
+                <button id="btnRefreshBenchmarks" class="btn btn-outline btn-sm" type="button">Refresh</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Scenario</th>
+                            <th>Backend</th>
+                            <th>Genome (Mbp)</th>
+                            <th>Guides</th>
+                            <th>k</th>
+                            <th>Median Total (s)</th>
+                            <th>Throughput (Mbp/s)</th>
+                            <th>Hits</th>
+                            <th>Matches Ref</th>
+                        </tr>
+                    </thead>
+                    <tbody id="benchmarksTableBody">
+                        <tr>
+                            <td colspan="9" class="empty-cell">No benchmark runs recorded in database yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>
+            <strong>Disclaimer:</strong> GeneWeaver is an educational bioinformatics tool developed for demonstration purposes. Results are <strong>not validated</strong> for experimental design, wet-lab protocols, or clinical use.
+        </p>
+    </footer>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="./app.js"></script>
+</body>
+
+</html>

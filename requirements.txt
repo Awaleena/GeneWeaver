@@ -1,0 +1,19 @@
+# Core web framework & validation
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.8.0
+python-multipart>=0.0.9
+
+# Numerics & benchmarking
+numpy>=2.0.0
+matplotlib>=3.9.0
+
+# Database
+sqlalchemy>=2.0.0
+
+# Testing
+pytest>=8.0.0
+httpx>=0.27.0
+
+# Optional GPU acceleration (install only on CUDA-capable environments, e.g. Colab/Kaggle):
+# numba>=0.60.0
